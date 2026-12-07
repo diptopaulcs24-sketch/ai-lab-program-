@@ -1,0 +1,126 @@
+class Atom:
+    def __init__(self, predicate, *args):
+        self.predicate = predicate
+        self.args = args
+
+    def __repr__(self):
+        return f"{self.predicate}({', '.join(self.args)})"
+
+    def __eq__(self, other):
+        return (
+            isinstance(other, Atom)
+            and self.predicate == other.predicate
+            and self.args == other.args
+        )
+
+    def __hash__(self):
+        return hash((self.predicate, self.args))
+
+def is_variable(x):
+    return isinstance(x, str) and x.startswith('?')
+
+def unify(x, y, theta=None):
+    if theta is None:
+        theta = {}
+    if theta is False:
+        return False
+    elif x == y:
+        return theta
+    elif is_variable(x):
+        return unify_var(x, y, theta)
+    elif is_variable(y):
+        return unify_var(y, x, theta)
+    elif isinstance(x, Atom) and isinstance(y, Atom):
+        if x.predicate != y.predicate or len(x.args) != len(y.args):
+            return False
+        for arg_x, arg_y in zip(x.args, y.args):
+            theta = unify(arg_x, arg_y, theta)
+            if theta is False:
+                return False
+        return theta
+    return False
+
+def unify_var(var, val, theta):
+    if var in theta:
+        return unify(theta[var], val, theta)
+    elif val in theta:
+        return unify(var, theta[val], theta)
+    else:
+        new_theta = theta.copy()
+        new_theta[var] = val
+        return new_theta
+
+def substitute(atom, substitution):
+    new_args = []
+    for arg in atom.args:
+        val = arg
+        while is_variable(val) and val in substitution:
+            val = substitution[val]
+        new_args.append(val)
+    return Atom(atom.predicate, *new_args)
+
+def fol_fc_ask(initial_facts, knowledge_rules, goal):
+    facts = list(initial_facts)
+    iteration = 1
+    while True:
+        new_facts = []
+        print(f"\n--- Iteration {iteration} ---")
+        for premises, conclusion in knowledge_rules:
+            substitutions = [{}]
+            for premise in premises:
+                updated = []
+                for theta in substitutions:
+                    for fact in facts:
+                        unified_theta = unify(substitute(premise, theta), fact, theta)
+                        if unified_theta is not False and unified_theta is not None:
+                            updated.append(unified_theta)
+                substitutions = updated
+            
+            for theta in substitutions:
+                inferred = substitute(conclusion, theta)
+                if inferred not in facts and inferred not in new_facts:
+                    # Ensure we don't add facts that still contain unbound variables
+                    if not any(is_variable(arg) for arg in inferred.args):
+                        new_facts.append(inferred)
+                        print("Inferred:", inferred)
+        
+        if not new_facts:
+            break
+        facts.extend(new_facts)
+        iteration += 1
+        if goal in facts:
+            print(f"\nQuery {goal} proved! Substitution: {{}}")
+            return {}
+            
+    print(f"\nQuery {goal} not proved!")
+    return None
+
+print()
+print("+-------------------------------------------------------+")
+print("| Name: Dipto Paul        | USN: 1WA24CS111             |")
+print("+-------------------------------------------------------+")
+print()
+
+initial_facts = [
+    Atom("Missile", "T1"),
+    Atom("Supplies", "Robert", "T1", "A"),
+    Atom("Enemy", "A")
+]
+
+knowledge_rules = [
+    ([Atom("Missile", "?x")], Atom("Weapon", "?x")),
+    ([Atom("Supplies", "?x", "?y", "?z")], Atom("Sells", "?x", "?y", "?z")),
+    ([Atom("Enemy", "?x")], Atom("Hostile", "?x")),
+    (
+        [
+            Atom("Weapon", "?y"),
+            Atom("Sells", "?x", "?y", "?z"),
+            Atom("Hostile", "?z")
+        ],
+        Atom("Criminal", "?x")
+    )
+]
+
+goal = Atom("Criminal", "Robert")
+result = fol_fc_ask(initial_facts, knowledge_rules, goal)
+print("Result:", result if result is not None else False)
